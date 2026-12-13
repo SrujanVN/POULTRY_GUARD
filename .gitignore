@@ -2,6 +2,7 @@
 __pycache__/
 *.pyc
 .venv/
+.venv312/
 *.log
 
 # Large / regenerable artifacts — DO NOT commit (keep the repo small for Streamlit Cloud)
@@ -13,9 +14,14 @@ logs/
 cases/                    # auto-saved evidence snapshots (runtime)
 mortality_posture_dataset/
 data/uploaded_video.mp4   # user uploads
+data/uploaded_*.mp4      # content-addressed temporary video uploads
+data/uploaded_*.avi
+data/uploaded_*.mov
+data/uploaded_*.mkv
 
 # KEEP (needed for a cloud deploy): these are intentionally NOT ignored
-#   models/chicken.onnx   (10 MB)  -> runtime detector on cloud
-#   models/chicken.pt     (5 MB)   -> torch backend for local dev
+#   models/chicken.onnx (36 MB) -> demo chicken-count detector
+#   models/chicken_activity_e1.onnx (36 MB) -> non-demo activity detector
+#   models/*.pt -> paired checkpoints for local inference/export
 #   data/demo_flock.mp4   (4 MB)   -> demo source
 #   data/samples/*.jpg             -> demo images

@@ -1,0 +1,95 @@
+{
+  "evaluation_set": "datasets/derived/v2_exploratory/manifest.csv",
+  "evaluation_images": 351,
+  "status": "fresh local inference; exploratory validation only",
+  "independence_warning": "This exact 351-image validation set is also the validation set recorded in the supplied E1 Kaggle split and was used for training-time validation/model selection. Scores are not independent generalization estimates.",
+  "protocol": {
+    "backend": "ONNX Runtime CPU",
+    "preprocessing": "PoultryGuard BGR->RGB float32/255, 640 square letterbox, pad 114",
+    "AP_NMS": {
+      "confidence": 0.001,
+      "iou": 0.7,
+      "max_det": 1000
+    },
+    "operational_metrics": {
+      "confidence": 0.4,
+      "iou": 0.5,
+      "max_det": 1000
+    },
+    "latency_includes": "letterbox, ONNX session inference, NMS; excludes image disk decode"
+  },
+  "models": [
+    {
+      "model": "E0",
+      "weights": "models/chicken_e0.onnx",
+      "images": 351,
+      "ground_truth_boxes": 14572,
+      "mAP50": 0.9483692762186822,
+      "mAP50_95": 0.6371735949855316,
+      "AP_by_IoU": {
+        "0.50": 0.9483692762186822,
+        "0.55": 0.9377865913404039,
+        "0.60": 0.9183993332533014,
+        "0.65": 0.8877988920355029,
+        "0.70": 0.8342090863512373,
+        "0.75": 0.7399907211469205,
+        "0.80": 0.5902010226433984,
+        "0.85": 0.37182661655013394,
+        "0.90": 0.13154313604869858,
+        "0.95": 0.01161127426703748
+      },
+      "operational_confidence": 0.4,
+      "operational_nms_iou": 0.5,
+      "max_det": 1000,
+      "operational_precision": 0.9370471970176549,
+      "operational_recall": 0.9142190502333242,
+      "operational_count_MAE": 2.8347578347578346,
+      "operational_count_bias_pred_minus_gt": -1.0113960113960114,
+      "dense_scene_definition_gt_boxes_at_least": 100,
+      "dense_scene_images": 51,
+      "dense_count_MAE": 10.294117647058824,
+      "dense_count_bias": -3.3137254901960786,
+      "small_object_definition_area_pixels_at_most": 1024,
+      "small_object_gt_boxes": 36,
+      "small_object_recall_at_iou_0_5_operational_threshold": 0.08333333333333333,
+      "mean_preprocess_inference_nms_latency_ms": 110.53658119337156,
+      "median_preprocess_inference_nms_latency_ms": 87.25149999372661
+    },
+    {
+      "model": "E1_YOLO11s",
+      "weights": "models/chicken.onnx",
+      "images": 351,
+      "ground_truth_boxes": 14572,
+      "mAP50": 0.9709190428081537,
+      "mAP50_95": 0.6731197643558922,
+      "AP_by_IoU": {
+        "0.50": 0.9709190428081537,
+        "0.55": 0.961221674523406,
+        "0.60": 0.9442462885722942,
+        "0.65": 0.9176716976036668,
+        "0.70": 0.8694024377656748,
+        "0.75": 0.787000234245092,
+        "0.80": 0.6564373994068,
+        "0.85": 0.43912683308163386,
+        "0.90": 0.16978297049997232,
+        "0.95": 0.015389065052228148
+      },
+      "operational_confidence": 0.4,
+      "operational_nms_iou": 0.5,
+      "max_det": 1000,
+      "operational_precision": 0.9494839018388134,
+      "operational_recall": 0.9531979138073017,
+      "operational_count_MAE": 1.7863247863247864,
+      "operational_count_bias_pred_minus_gt": 0.1623931623931624,
+      "dense_scene_definition_gt_boxes_at_least": 100,
+      "dense_scene_images": 51,
+      "dense_count_MAE": 6.137254901960785,
+      "dense_count_bias": 1.7843137254901962,
+      "small_object_definition_area_pixels_at_most": 1024,
+      "small_object_gt_boxes": 36,
+      "small_object_recall_at_iou_0_5_operational_threshold": 0.2777777777777778,
+      "mean_preprocess_inference_nms_latency_ms": 204.93296923200757,
+      "median_preprocess_inference_nms_latency_ms": 183.18300001556054
+    }
+  ]
+}

@@ -7,6 +7,7 @@ on:
       - "app.py"
       - "poultryguard/**"
       - "models/chicken.onnx"
+      - "models/chicken_activity_e1.onnx"
       - "tools/smoke_deployment.py"
       - ".github/workflows/cloud-runtime.yml"
   pull_request:
@@ -15,6 +16,7 @@ on:
       - "app.py"
       - "poultryguard/**"
       - "models/chicken.onnx"
+      - "models/chicken_activity_e1.onnx"
       - "tools/smoke_deployment.py"
       - ".github/workflows/cloud-runtime.yml"
   workflow_dispatch:
@@ -40,6 +42,7 @@ jobs:
             requirements.txt
             poultryguard
             models/chicken.onnx
+            models/chicken_activity_e1.onnx
             tools/smoke_deployment.py
           sparse-checkout-cone-mode: false
       - uses: actions/setup-python@v5

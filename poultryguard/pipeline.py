@@ -11,7 +11,7 @@ Returns an annotated frame plus structured telemetry the Streamlit UI renders.
 from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
-from collections import deque
+from collections import Counter, deque
 from pathlib import Path
 import time
 import numpy as np
@@ -29,11 +29,14 @@ from .database import DB
 class FrameResult:
     annotated: np.ndarray
     count: int
+    tracked_count: int
     suspected: int
     abnormal: int
     assessments: list = field(default_factory=list)   # BirdAssessment
     new_case_ids: list = field(default_factory=list)
     fps: float = 0.0
+    activity_counts: dict = field(default_factory=dict)
+    activity_annotations: list = field(default_factory=list)
 
 
 class Pipeline:
@@ -79,7 +82,8 @@ class Pipeline:
         self._demo_pending = True
 
     # ---------------------------------------------------------------- frame
-    def process_frame(self, frame: np.ndarray, now: float | None = None) -> FrameResult:
+    def process_frame(self, frame: np.ndarray, now: float | None = None,
+                      show_activity_labels: bool = True) -> FrameResult:
         t0 = time.time()
         now = now if now is not None else t0
         zone = self._ensure_zone(frame)
@@ -104,21 +108,53 @@ class Pipeline:
             xyxy = np.array([d.xyxy for d in dets], dtype=float)
             conf = np.array([d.conf for d in dets], dtype=float)
             cls = np.array([1 if d.is_dead else 0 for d in dets], dtype=int)
+            model_labels = np.asarray([d.cls_name for d in dets], dtype=object)
+            model_confidences = np.asarray([d.conf for d in dets], dtype=float)
         else:
             xyxy = np.zeros((0, 4)); conf = np.zeros((0,)); cls = np.zeros((0,), dtype=int)
-        sd = sv.Detections(xyxy=xyxy, confidence=conf, class_id=cls)
+            model_labels = np.asarray([], dtype=object)
+            model_confidences = np.asarray([], dtype=float)
+        sd = sv.Detections(xyxy=xyxy, confidence=conf, class_id=cls,
+                           data={"model_label": model_labels,
+                                 "model_confidence": model_confidences})
         sd = self.tracker.update_with_detections(sd)
 
         tracked = []     # (track_id, centroid)
-        meta = {}        # track_id -> (box, is_dead)
+        meta = {}        # track_id -> (box, is_dead, model label, confidence)
+        untracked_boxes = []
+        tracked_labels = sd.data.get("model_label", np.full(len(sd), "chicken", dtype=object))
+        tracked_confidences = sd.data.get("model_confidence", np.zeros(len(sd), dtype=float))
         for i in range(len(sd)):
             tid = int(sd.tracker_id[i]) if sd.tracker_id is not None else -1
+            label = str(tracked_labels[i])
+            model_conf = float(tracked_confidences[i])
+            box = tuple(float(v) for v in sd.xyxy[i])
             if tid < 0:
+                untracked_boxes.append((box, label, model_conf))
                 continue
             x1, y1, x2, y2 = sd.xyxy[i]
             c = ((x1 + x2) / 2.0, (y1 + y2) / 2.0)
             tracked.append((tid, c))
-            meta[tid] = ((x1, y1, x2, y2), bool(sd.class_id[i]) if sd.class_id is not None else False)
+            meta[tid] = (box, bool(sd.class_id[i]) if sd.class_id is not None else False,
+                         label, model_conf)
+
+        # ByteTrack can omit low-confidence detections that do not acquire a
+        # track immediately. Keep their boxes and per-bird model labels visible
+        # instead of silently dropping them from the annotation.
+        represented_boxes = Counter(
+            tuple(round(float(v), 2) for v in entry[0])
+            for entry in meta.values()
+        )
+        represented_boxes.update(
+            tuple(round(float(v), 2) for v in box)
+            for box, _, _ in untracked_boxes
+        )
+        for detection in dets:
+            key = tuple(round(float(v), 2) for v in detection.xyxy)
+            if represented_boxes[key]:
+                represented_boxes[key] -= 1
+            else:
+                untracked_boxes.append((detection.xyxy, detection.cls_name, detection.conf))
 
         centroids = [c for _, c in tracked]
         med = median_neighbour_spacing(centroids)
@@ -135,8 +171,22 @@ class Pipeline:
         assessments = []
         new_cases = []
         suspected = abnormal = 0
+        activity_annotations = []
+        model_classes = {str(name).lower() for name in self.detector.names.values()}
+        is_activity_model = bool(model_classes.intersection(config.ACTIVITY_CLASSES))
+        if is_activity_model:
+            for detection in dets:
+                if detection.cls_name in config.ACTIVITY_CLASSES:
+                    label_text = {
+                        "rest": "REST",
+                        "moving": "MOVE",
+                        "eat-drink": "EAT/DRINK",
+                    }[detection.cls_name]
+                    activity_annotations.append(
+                        (detection.xyxy, label_text)
+                    )
         for tid, c in tracked:
-            box, is_dead = meta[tid]
+            box, is_dead, model_label, model_conf = meta[tid]
             st = self.behavior.tracks.get(tid)
             immobile_s = st.immobile_seconds(now) if st else 0.0
             moving = (st.still_since is None) if st else True
@@ -169,17 +219,43 @@ class Pipeline:
                 cid = self._open_case(frame, a, pr, box, zone)
                 new_cases.append(cid)
 
-        count = len(tracked)
-        draw.draw_counter(annotated, count, dead=suspected,
-                          extra=f"{self.s.farm_id}/{self.s.house_id} age {self.s.flock_age_days}d")
+        # The flock count is the detector's current-frame result. Tracking is
+        # useful for behaviour, but should not hide birds whose boxes did not
+        # receive a ByteTrack ID on this frame.
+        for box, model_label, model_conf in untracked_boxes:
+            draw.draw_bird(annotated, box, "?", "normal")
+        count = len(dets)
+        tracked_count = len(tracked)
+        activity_counts = {
+            name: sum(1 for detection in dets
+                      if detection.cls_name == name)
+            for name in config.ACTIVITY_CLASSES
+        }
+        if is_activity_model:
+            activity_summary = (
+                f"RESTING: {activity_counts['rest']} | MOVING: {activity_counts['moving']} | "
+                f"EATING/DRINKING: {activity_counts['eat-drink']}"
+            )
+            draw.draw_counter(annotated, count, extra=activity_summary)
+        else:
+            draw.draw_counter(annotated, count, dead=suspected,
+                              extra=f"{self.s.farm_id}/{self.s.house_id} age {self.s.flock_age_days}d")
+        occupied_labels = []
+        if show_activity_labels:
+            for box, label in activity_annotations:
+                draw.draw_activity_label(annotated, box, label, top_reserved=58,
+                                         occupied=occupied_labels)
         if suspected:
             draw.banner(annotated, f"SUSPECTED MORTALITY x{suspected} - case(s) opened, vet alert ready")
 
         dt = max(1e-3, time.time() - t0)
-        return FrameResult(annotated=annotated, count=count, suspected=suspected,
+        return FrameResult(annotated=annotated, count=count, tracked_count=tracked_count,
+                           suspected=suspected,
                            abnormal=abnormal,
                            assessments=[a for (a, _, _) in assessments],
-                           new_case_ids=new_cases, fps=1.0 / dt)
+                           new_case_ids=new_cases, fps=1.0 / dt,
+                           activity_counts=activity_counts,
+                           activity_annotations=activity_annotations)
 
     # ---------------------------------------------------------------- case
     def _open_case(self, frame, a, pr, box, zone) -> int:

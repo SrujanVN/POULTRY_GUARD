@@ -7,6 +7,7 @@ weights_path) and returns the same Detection objects.
 """
 from __future__ import annotations
 import json
+import ast
 from pathlib import Path
 import numpy as np
 import cv2
@@ -31,7 +32,7 @@ class OnnxDetector:
     def __init__(self, settings: config.Settings | None = None, weights: str | Path | None = None):
         import onnxruntime as ort
         self.s = settings or config.DEFAULTS
-        self.weights_path = Path(weights or config.MODELS_DIR / "chicken.onnx")
+        self.weights_path = Path(weights or config.CHICKEN_ONNX)
         self.session = ort.InferenceSession(str(self.weights_path),
                                             providers=["CPUExecutionProvider"])
         self.inp = self.session.get_inputs()[0]
@@ -44,14 +45,23 @@ class OnnxDetector:
         self.names = {0: "chicken"}
         if "names" in meta:
             try:
-                self.names = {int(k): v for k, v in json.loads(
-                    meta["names"].replace("'", '"')).items()}
+                try:
+                    raw_names = json.loads(meta["names"].replace("'", '"'))
+                except json.JSONDecodeError:
+                    raw_names = ast.literal_eval(meta["names"])
+                self.names = {int(k): str(v) for k, v in raw_names.items()}
             except Exception:
                 pass
         lname = {v.lower() for v in self.names.values()}
-        self.is_finetuned = bool(lname & {"chicken", "broiler", "hen", "dead_chicken", "dead"})
+        self.is_finetuned = bool(lname & {
+            "chicken", "broiler", "hen", "dead_chicken", "dead",
+            *config.ACTIVITY_CLASSES,
+        })
 
     def detect(self, frame: np.ndarray) -> list[Detection]:
+        return self._detect_single(frame)
+
+    def _detect_single(self, frame: np.ndarray) -> list[Detection]:
         img, r, dx, dy = _letterbox(frame, self.imgsz)
         blob = cv2.cvtColor(img, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
         blob = np.transpose(blob, (2, 0, 1))[None]            # 1x3xHxW
@@ -76,11 +86,22 @@ class OnnxDetector:
         x2 = (cx + bw / 2 - dx) / r
         y2 = (cy + bh / 2 - dy) / r
 
-        nms_boxes = np.stack([x1, y1, x2 - x1, y2 - y1], 1).tolist()
-        idxs = cv2.dnn.NMSBoxes(nms_boxes, confs.tolist(), self.s.conf, self.s.iou)
-        if len(idxs) == 0:
+        nms_boxes = np.stack([x1, y1, x2 - x1, y2 - y1], 1)
+        # Activity labels are separate classes, so suppress overlaps within
+        # each class only. Class-agnostic NMS can drop nearby birds assigned
+        # different activity labels and undercount dense scenes.
+        kept = []
+        for class_id in np.unique(cls_ids):
+            members = np.flatnonzero(cls_ids == class_id)
+            class_idxs = cv2.dnn.NMSBoxes(
+                nms_boxes[members].tolist(), confs[members].tolist(),
+                self.s.conf, self.s.iou)
+            if len(class_idxs):
+                kept.extend(members[np.asarray(class_idxs).flatten()].tolist())
+        if not kept:
             return []
-        idxs = np.array(idxs).flatten()[:300]
+        idxs = np.asarray(kept, dtype=int)
+        idxs = idxs[np.argsort(confs[idxs])[::-1]][:self.s.max_det]
 
         dead_set = {c.lower() for c in self.s.dead_classes}
         keep_names = {c.lower() for c in self.s.chicken_classes} | dead_set

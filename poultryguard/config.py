@@ -20,9 +20,15 @@ DATASET_EXPORT_DIR = ROOT / "mortality_posture_dataset" # PDF: "Mortality Postur
 for _p in (DATA_DIR, SAMPLES_DIR, MODELS_DIR, CASES_DIR, DATASET_EXPORT_DIR):
     _p.mkdir(parents=True, exist_ok=True)
 
-# Detector weights: a fine-tuned chicken model is preferred; we fall back to the
-# generic YOLO11n (COCO 'bird') so the app always runs even before training.
+# Primary detector: the supplied YOLO11s single-class chicken-counting model.
+# The activity-class model is preserved separately; on dense demo footage it
+# produced only 6–14 boxes/frame while this detector produced about 200.
 CHICKEN_WEIGHTS = MODELS_DIR / "chicken.pt"
+CHICKEN_ONNX = MODELS_DIR / "chicken.onnx"
+ACTIVITY_WEIGHTS = MODELS_DIR / "chicken_activity_e1.pt"
+ACTIVITY_ONNX = MODELS_DIR / "chicken_activity_e1.onnx"
+ACTIVITY_CLASSES = ("eat-drink", "moving", "rest")
+LEGACY_CHICKEN_WEIGHTS = MODELS_DIR / "chicken_e0.pt"
 FALLBACK_WEIGHTS = ROOT.parent.parent / "Project BackUp" / "2024-25-2026-PHD" / \
     "Sindhu Maam" / "ImageProcessingRelated" / "paper1_DAZE" / "yolo11n.pt"
 
@@ -30,12 +36,15 @@ FALLBACK_WEIGHTS = ROOT.parent.parent / "Project BackUp" / "2024-25-2026-PHD" / 
 @dataclass
 class Settings:
     # --- detection ---
-    conf: float = 0.40          # higher conf suppresses litter false-positives
+    conf: float = 0.25          # fixed recall-oriented operating threshold; no UI control
     iou: float = 0.50
     imgsz: int = 640            # match the detector's training resolution
+    max_det: int = 1000         # allow dense flock scenes to return all candidates
     # Class names that should be treated as a live chicken. A fine-tuned model
     # typically emits 'chicken'/'broiler'; the generic COCO model emits 'bird'.
-    chicken_classes: tuple = ("chicken", "broiler", "hen", "bird")
+    # Activity-labeled boxes are still individual poultry detections. Keep all
+    # three labels in the count while retaining the predicted activity label.
+    chicken_classes: tuple = ("chicken", "broiler", "hen", "bird", *ACTIVITY_CLASSES)
     dead_classes: tuple = ("dead", "dead_chicken", "mortality")
     use_slicing: bool = False     # SAHI-style tiled inference for very dense houses
 

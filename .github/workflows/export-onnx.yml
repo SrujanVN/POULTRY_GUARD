@@ -1,11 +1,10 @@
-name: Export chicken.onnx
+name: Export activity candidate ONNX
 
-# Re-export the ONNX model whenever the trained PyTorch weights change, so the
-# deployed Streamlit Cloud app (which runs on chicken.onnx) stays current.
+# Export the preserved activity candidate; it is not the app's chicken counter.
 on:
   push:
     paths:
-      - "models/chicken.pt"
+      - "models/chicken_activity_e1.pt"
   workflow_dispatch: {}          # allow manual runs from the Actions tab
 
 permissions:
@@ -31,17 +30,17 @@ jobs:
       - name: Install export deps
         run: pip install --quiet ultralytics onnx
 
-      - name: Export chicken.pt -> chicken.onnx
+      - name: Export activity candidate checkpoint -> ONNX
         run: python tools/export_onnx.py
 
       - name: Commit refreshed model (only if it changed)
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          if git diff --quiet -- models/chicken.onnx; then
-            echo "chicken.onnx unchanged — nothing to commit."
+          if git diff --quiet -- models/chicken_activity_e1.onnx models/chicken_activity_e1_metadata.json; then
+            echo "chicken_activity_e1.onnx unchanged — nothing to commit."
           else
-            git add models/chicken.onnx
-            git commit -m "chore: re-export chicken.onnx from updated chicken.pt [skip ci]"
+            git add models/chicken_activity_e1.onnx models/chicken_activity_e1_metadata.json
+            git commit -m "chore: re-export activity ONNX from updated checkpoint [skip ci]"
             git push
           fi

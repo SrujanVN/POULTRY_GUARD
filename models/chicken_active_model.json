@@ -1,0 +1,56 @@
+{
+  "active_model": "YOLO11s trained detector",
+  "source_archive": "poultryguard_results.zip (local artifact; not committed)",
+  "source_artifacts": {
+    "pt": "outputs_poultryguard/poultryguard_best.pt",
+    "onnx": "outputs_poultryguard/poultryguard_best.onnx"
+  },
+  "sha256": {
+    "pt": "6e0f67a3d4eac1a09282dd5a11bfd2d4dae286b779bb715f14ad38109b398117",
+    "onnx": "339643bad8c1739a57f4db9b92827639aa970fe426e607defc7da21007d5d7d4"
+  },
+  "onnx_runtime_contract": {
+    "input": [
+      1,
+      3,
+      640,
+      640
+    ],
+    "output": [
+      1,
+      5,
+      8400
+    ],
+    "class_0": "chicken"
+  },
+  "reported_deployment_config": {
+    "imgsz": 640,
+    "conf": 0.4,
+    "iou": 0.5,
+    "max_det": 1000,
+    "seed": 42
+  },
+  "reported_results": {
+    "validation": {
+      "precision": 0.9522,
+      "recall": 0.9524,
+      "mAP50": 0.9742,
+      "mAP50_95": 0.6546,
+      "count_MAE": 1.786
+    },
+    "test": {
+      "precision": 0.9706,
+      "recall": 0.9759,
+      "mAP50": 0.9885,
+      "mAP50_95": 0.7276,
+      "count_MAE": 0.88
+    }
+  },
+  "evaluation_warning": "Metrics are copied from supplied result files, not independently reproduced here. Test split provenance/independence is unverified; treat all reported scores as exploratory.",
+  "preserved_e0": {
+    "pt_file": "chicken_e0.pt",
+    "pt_sha256": "0c315bda6aa3af6075b65d678c06d934115f4af9e2764242db2f4996c38f5517",
+    "onnx_file": "chicken_e0.onnx",
+    "onnx_sha256": "4e83e111fe4201c062259fec2ff0dc2d9b0d3383991877cf96025ad842bc476d"
+  }
+}

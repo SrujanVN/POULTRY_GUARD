@@ -1,0 +1,15 @@
+# Python 3.12 only. Install the matching PyTorch wheel first (Kaggle CUDA 12.6).
+ultralytics==8.4.177
+numpy==2.2.6
+PyYAML==6.0.2
+pandas==2.2.3
+Pillow==11.2.1
+opencv-python==4.11.0.86
+matplotlib==3.10.3
+requests==2.32.4
+scipy==1.15.3
+tqdm==4.67.1
+psutil==7.0.0
+py-cpuinfo==9.0.0
+seaborn==0.13.2
+ultralytics-thop==2.0.18

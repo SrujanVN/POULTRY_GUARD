@@ -1,0 +1,42 @@
+project: PoultryGuard
+release: v2_exploratory
+task: detect
+architecture: YOLO11n
+model: yolo11n.pt
+model_initialization: COCO-pretrained Ultralytics YOLO11n checkpoint; record the resolved file SHA-256
+python: "3.12"
+dataset: datasets/derived/v2_exploratory/dataset.yaml
+seed: 42
+deterministic: true
+image_size: 640
+epochs: 30
+batch: 16
+workers: 4
+device: 0
+optimizer: AdamW
+lr0: 0.001
+lrf: 0.01
+weight_decay: 0.0005
+warmup_epochs: 3.0
+patience: 10
+save: true
+save_period: 1
+val: true
+plots: true
+amp: true
+cos_lr: true
+close_mosaic: 10
+project_dir: runs/e1_exploratory
+run_name: poultryguard_yolo11n_v2_seed42
+resume_checkpoint: null
+expected_ultralytics: 8.4.177
+expected_torch: 2.7.1
+expected_torchvision: 0.22.1
+expected_numpy: 2.2.6
+
+# E0's recorded args: YOLO11n, pretrained, imgsz=512, epochs=30, batch=16,
+# optimizer=auto, seed=0, fraction=0.6, device=CPU. E1 keeps architecture and
+# epoch budget, but uses full eligible data, 640px, explicit AdamW and seed 42.
+# These are controlled/reproducible exploratory settings, not a strict
+# same-data/same-hyperparameter ablation. External-test evaluation is required
+# before making an E0-versus-E1 performance claim.

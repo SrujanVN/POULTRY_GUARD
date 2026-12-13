@@ -1,0 +1,97 @@
+{
+  "model_id": "poultryguard_activity_e1",
+  "display_name": "YOLO11s poultry activity detector",
+  "architecture": "YOLO11s",
+  "task": "object_detection",
+  "active": true,
+  "integration_role": "Used for uploaded images, uploaded videos, webcam, and IP camera; the demo video keeps the single-class chicken counter.",
+  "source_archive": "C:/Users/sruja/Downloads/chick_outputs.zip",
+  "source_checkpoint": "runs/final/weights/best.pt",
+  "dataset_yaml_path_in_training_environment": "/kaggle/input/datasets/srujanjhgf/custom-workflow-object-detection-v1i-yolov11/data.yaml",
+  "class_names": {
+    "0": "eat-drink",
+    "1": "moving",
+    "2": "rest"
+  },
+  "training_configuration_from_archive": {
+    "epochs_completed": 128,
+    "best_validation_epoch": 98,
+    "image_size": 640,
+    "pretrained": true,
+    "optimizer": "AdamW",
+    "seed": 42,
+    "patience": 30
+  },
+  "archive_reported_metrics_not_independently_reproduced": {
+    "validation_at_best_epoch": {
+      "precision": 0.74688,
+      "recall": 0.86291,
+      "map50": 0.85622,
+      "map50_95": 0.69811
+    },
+    "test": {
+      "precision": 0.711,
+      "recall": 0.8647,
+      "map50": 0.8233,
+      "map50_95": 0.6679
+    }
+  },
+  "onnx_runtime_contract": {
+    "input_shape": [
+      1,
+      3,
+      640,
+      640
+    ],
+    "output_shape": [
+      1,
+      7,
+      8400
+    ],
+    "static_input": true,
+    "preprocessing": "OpenCV BGR frame, letterbox to 640 square with value 114, BGR-to-RGB, float32 / 255, NCHW",
+    "postprocessing": "YOLO xywh decode, confidence threshold, class-aware OpenCV NMS, max 1000 detections",
+    "default_confidence_threshold": 0.25,
+    "default_iou_threshold": 0.5,
+    "class_names_are_activity_labels": true
+  },
+  "historical_activity_display_calibration": {
+    "source": "Custom Workflow Object Detection validation split from the supplied Roboflow ZIP",
+    "images": 188,
+    "ground_truth_objects": 2092,
+    "match_iou": 0.5,
+    "display_thresholds": {
+      "eat-drink": 0.75,
+      "moving": 0.75,
+      "rest": 0.75
+    },
+    "precision_recall_at_display_threshold": {
+      "eat-drink": {"precision": 0.953, "recall": 0.854},
+      "moving": {"precision": 0.878, "recall": 0.252},
+      "rest": {"precision": 0.853, "recall": 0.390}
+    },
+    "effect": "Historical 0.75 display filters are not currently applied. The app displays and counts accepted activity predictions at the configured 0.25 confidence threshold.",
+    "limitation": "Calibration uses the supplied validation split, not an independent external set. Moving cannot be verified from a still image."
+  },
+  "sha256": {
+    "pytorch": "15f69f6bb6e71f6ee9797cf6c6e4f369d8a70d72092bcc0379f4ce8586bca631",
+    "onnx": "588174a813f0490df3b9bc6b4d352c0f6dd39e414953fecffcdefb6068f60aa8"
+  },
+  "interpretation_note": "All three model classes represent bird activity. The app counts accepted boxes across these classes. Rest alone is not a health, abnormality, or mortality diagnosis.",
+  "export": {
+    "ultralytics_version": "8.4.226",
+    "onnx_version": "1.23.2",
+    "opset": 12,
+    "input_shape": [
+      1,
+      3,
+      640,
+      640
+    ],
+    "output_shape": [
+      1,
+      7,
+      8400
+    ]
+  }
+}

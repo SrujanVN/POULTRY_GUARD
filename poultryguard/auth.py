@@ -2,8 +2,8 @@
 
 Three roles with different tab access:
   - admin     : full access (all tabs + settings)
-  - vet       : cases, vet console, dashboard, live view, environment, requirements
-  - operator  : live monitor, environment, dashboard
+  - vet       : cases, vet console, dashboard, live view, environment
+  - operator  : live monitor, mortality triage, environment, dashboard
 
 Credentials here are DEMO accounts for the proof of concept (shown on the login
 screen). In production, replace `USERS` with a real identity store (DB + hashed
@@ -12,12 +12,14 @@ passwords / SSO) — the `authenticate()` and `allowed_tabs()` interface stays t
 from __future__ import annotations
 import hashlib
 
-ALL_TABS = ["live", "cases", "vet", "env", "dash", "dataset", "req"]
+ALL_TABS = ["live", "cases", "vet", "env", "dash"]
 
 ROLE_TABS = {
     "admin": ALL_TABS,
-    "vet": ["live", "cases", "vet", "env", "dash", "req"],
-    "operator": ["live", "env", "dash"],
+    "vet": ["live", "cases", "vet", "env", "dash"],
+    # Operators need access to suspected cases to escalate or reject alerts.
+    # They still cannot confirm mortality or review posture labels.
+    "operator": ["live", "cases", "env", "dash"],
 }
 
 ROLE_LABEL_KEY = {"admin": "role_admin", "vet": "role_vet", "operator": "role_operator"}

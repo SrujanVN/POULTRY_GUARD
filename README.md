@@ -6,9 +6,9 @@ It runs as a **Streamlit** app, uses a **freely available dataset**, a real
 **YOLO** detector, and demonstrates how the system integrates with cameras via
 **live video feeds** (demo loop, webcam, or RTSP/HTTP IP cameras).
 
-> This is a PoC to prove feasibility and cover every requirement. Section
-> **"From PoC to product"** at the bottom lists what hardens it for commercial
-> deployment.
+> This is a proof of concept. Several items in the original requirements are
+> simulated or incomplete; see [the repository audit](PROJECT_AUDIT.md) and
+> [development roadmap](DEVELOPMENT_ROADMAP.md) for tested status and remaining work.
 
 ---
 
@@ -16,9 +16,16 @@ It runs as a **Streamlit** app, uses a **freely available dataset**, a real
 
 ```bash
 cd PoultryGuard_PoC
-pip install -r requirements.txt        # ultralytics, supervision, streamlit, opencv...
+python -m pip install -r requirements.txt
 streamlit run app.py                   # or double-click run_app.bat on Windows
 ```
+
+The runtime uses CPU ONNX inference. The demo video uses the single-class
+chicken detector (`models/chicken.onnx`); uploaded images, uploaded videos,
+webcam, and IP camera sources use the activity detector
+(`models/chicken_activity_e1.onnx`). Both ONNX files must be present. For local
+Windows setup, create and activate a virtual environment before installing the
+requirements.
 
 Then in the browser:
 1. **Sign in** — choose a demo account (see below). Pick language (English/العربية)
@@ -28,8 +35,35 @@ Then in the browser:
 4. Click **🧪 Inject demo mortality** to fire the full mortality → case → vet flow.
 5. Walk the tabs available to your role.
 
-The app runs immediately on a generic fallback detector; it automatically
-upgrades to the fine-tuned chicken model as soon as training finishes (see §4).
+The app selects its detector by camera source as described above. Check that
+both ONNX model files exist in `models/` before starting the application.
+
+### Mortality and veterinary cases
+Mortality Cases and Vet Console show active cases first, with current status,
+evidence, report, and action history. When a veterinarian closes a case, it is
+removed from the active list and remains selectable in closed-case history on
+both pages. Closure is logged in the shared SQLite database. Farm-visit booking
+is not currently exposed in the UI; vet notifications use a local outbox stub.
+
+### Case review and training export
+New detections begin as **pending human review**. A named reviewer must enter a
+reason to mark a case under observation, a false alarm, or confirmed mortality.
+Only a veterinarian or administrator can confirm mortality, resolve a confirmed
+case, or approve a posture label for training. The app retains the model's
+posture prediction separately from the human-reviewed label. Dataset Export
+includes only decodable images with an approved human posture label; mortality
+review remains separate metadata. These service checks use the role supplied by
+the current demo login and are not a substitute for production identity or farm
+scope enforcement.
+
+Run the focused acceptance suite from the repository root:
+
+```bash
+python -m unittest discover -v
+```
+
+The cloud smoke script is `python tools/smoke_deployment.py`; it checks cloud
+imports, blank-frame ONNX inference, and Streamlit HTTP startup.
 
 ### Access, roles, languages & themes
 - **Login & roles** (`poultryguard/auth.py`) — each role sees only its tabs:
@@ -58,21 +92,21 @@ upgrades to the fine-tuned chicken model as soon as training finishes (see §4).
 | 3 | Location identification (zone / coordinates) | `zones.py` | Mortality Cases |
 | 4 | Automatic documentation (snapshot + DB registration) | `pipeline._open_case`, `database.py` | Mortality Cases |
 | 5 | Body-shape / posture analysis | `posture.py` | Mortality Cases |
-| 6 | Vet case file + remote notification & farm-visit booking | `reporting.py`, `vet.py` | Mortality Cases |
+| 6 | Vet case file + notification outbox | `reporting.py`, `vet.py` | Mortality Cases |
 | 7 | Vet action logging (diagnosis / treatment / vaccination / closure) | `database.vet_actions` | Vet Console |
 | + | Posture classification at mortality (body profile) | `posture.PostureResult.profile` | Mortality Cases |
 | + | Pre-mortality behaviour look-back (30–60 min) | `behavior.premortality_timeline` | Mortality Cases |
 | + | Environmental early-warning (temp / humidity / CO₂ / NH₃) | `sensors.py` | Environment |
 | + | Build a "Mortality Posture Dataset" | Dataset Export tab | Dataset Export |
 
-**Pipeline (exactly as specified in the brief):**
+**Application pipeline:**
 
 ```
-Camera → Chick Detection → Individual/Group Tracking → Movement & Behaviour
+Camera source → source-selected ONNX model → Chick Detection → Individual/Group Tracking → Movement & Behaviour
 Analysis → Abnormal Behaviour / Immobility → Posture Classification → Suspected
 Mortality → Location Identification → Automatic Documentation → Case Registration
-→ AI Health Alert → Vet Notification → Farm-Visit Booking → Exam / Diagnosis /
-Treatment / Vaccination → Follow-up → Case Closure & DB Update
+→ Vet Notification Outbox → Exam / Diagnosis / Treatment / Vaccination
+→ Follow-up → Case Closure & DB Update → Closed-case History
 ```
 
 ---
@@ -91,12 +125,12 @@ poultryguard/
   sensors.py                environmental sensor sim + early-warning fusion
   database.py               SQLite (cases, vet actions, sensor log)
   reporting.py              automatic veterinary case report
-  vet.py                    vet notification / visit booking (mock gateway)
+  vet.py                    vet notification outbox (mock gateway)
   draw.py                   overlays (boxes, ids, counter, zone grid, alerts)
   pipeline.py               per-frame orchestrator (ties it all together)
 tools/train_chicken.py      fine-tune the detector on the chicken dataset
 data/                       sample images + generated demo_flock.mp4
-models/                     weights (chicken.pt when trained; generic fallback otherwise)
+models/                     primary chicken-count model + separate activity-model candidate
 cases/                      auto-saved evidence snapshots + vet outbox
 ```
 
@@ -109,23 +143,32 @@ cases/                      auto-saved evidence snapshots + vet outbox
 
 ---
 
-## 4. The detector & dataset (freely available)
+## 4. Active trained detector
 
-- **Dataset:** GEL *Broiler Chicken* — Roboflow Universe, **CC BY 4.0**
-  (<https://universe.roboflow.com/gel/broiler-chicken-hh3fw>), 1 class `chicken`,
-  ~2,600 images of dense broiler houses (up to 322 birds/image).
-- **Model:** YOLO11n fine-tuned on that dataset. A first epoch already reaches
-  **mAP@50 ≈ 0.92**. Training runs on CPU here (~6 min/epoch); on your GTX 1060 /
-  any CUDA GPU it is far faster.
+The bundled demo video retains the supplied YOLO11s single-class chicken
+detector. Uploaded images, uploaded videos, webcam, and IP camera use the newer
+`chicken_activity_e1` YOLO model trained on `eat-drink`, `moving`, and `rest`.
+The routes select the model by source and share the same pipeline. On the demo
+clip the chicken detector returned about 200 boxes per sampled frame, while the
+activity model returned 6–14; keeping the demo on the chicken detector preserves
+its previous dense-flock results. Non-demo image and video results show each
+detected bird's activity class and the Resting, Moving, and Eating/Drinking
+counts. Still images also show the model's per-bird labels. These are model
+predictions; a still-image `moving` label cannot establish actual motion without
+temporal frames.
 
-Re-train or extend any time:
-```bash
-python tools/train_chicken.py --epochs 30 --imgsz 512 --device cpu
-# → writes models/chicken.pt, which the app picks up automatically
-```
-Until `models/chicken.pt` exists, the app falls back to the generic YOLO11n so it
-always runs; counts on dense houses are low on the fallback and jump once the
-fine-tuned weights land.
+- Active PyTorch checkpoint: `models/chicken.pt`
+- Active CPU/cloud artifact: `models/chicken.onnx`
+- Active model metadata and hashes: `models/chicken_active_model.json`
+- Activity checkpoint/export for non-demo sources:
+  `models/chicken_activity_e1.pt` and `models/chicken_activity_e1.onnx`
+- Training archive for the active counter: `poultryguard_results.zip`
+
+The archive reports test precision 0.7110, recall 0.8647, mAP@50 0.8233 and
+mAP@50–95 0.6679. These are recorded training-run metrics, not a fresh
+independent evaluation. Dataset/test provenance still needs verification.
+The E0 baseline remains available as `models/chicken_e0.pt` and
+`models/chicken_e0.onnx`.
 
 ---
 
@@ -140,28 +183,34 @@ fine-tuned weights land.
   motionless birds.
 - **Environmental sensors** are simulated (realistic drift + injectable
   anomalies) behind an interface a real Modbus/MQTT feed replaces.
-- **Vet notification/booking** writes to a local outbox (`cases/vet_outbox.jsonl`);
-  swap `vet._send` for an email/SMS/WhatsApp gateway.
+- **Vet notifications** write to a local outbox (`cases/vet_outbox.jsonl`);
+  connect `vet._send` to an email/SMS/WhatsApp gateway for actual delivery.
+  Farm-visit booking is not currently exposed in the UI.
 
 ## 6. Deploy to Streamlit Community Cloud
 
-The app is packaged to run on a free Streamlit Cloud instance (≈1 GB RAM, 1 CPU,
-no GPU). The detector runs on **ONNX Runtime**, so the heavy PyTorch + ultralytics
-stack (~1 GB) is **not installed on the cloud** — only `models/chicken.onnx` (10 MB).
+The app is packaged to run on Streamlit Cloud using **ONNX Runtime**. The
+PyTorch + Ultralytics stack is only needed for local PyTorch inference or export.
+Both `models/chicken.onnx` and `models/chicken_activity_e1.onnx` are required:
+the demo selects the former, and other camera/upload sources select the latter.
 
 **Files that make it deployable**
 | File | Purpose |
 |---|---|
 | `requirements.txt` | Lightweight runtime: `streamlit`, `onnxruntime`, `supervision`, `opencv-python-headless`, `numpy`, `pandas`. No torch/ultralytics. |
-| `requirements-dev.txt` | Full local/training stack (torch, ultralytics, onnx, roboflow). |
+| `requirements-dev.txt` | Development stack for PyTorch inference and ONNX export. |
+| `requirements-e1.txt` | Pinned Python 3.12 dependencies for E1 YOLO training. |
 | `packages.txt` | apt libs (`libgl1`, `libglib2.0-0`) for OpenCV. |
 | `.gitignore` | Keeps the repo small — excludes `datasets/`, `models/train/`, `runs/`, `*.db`, `cases/`. |
-| `models/chicken.onnx` | The detector the cloud app loads (commit this). |
-| `.github/workflows/export-onnx.yml` | CI that re-exports `chicken.onnx` whenever `chicken.pt` changes. |
+| `models/chicken.onnx` | The primary chicken counter the app loads (commit this). |
+| `models/chicken_activity_e1.onnx` | YOLO activity model used by non-demo sources (commit this). |
+| `.github/workflows/export-onnx.yml` | CI that exports the activity model from its paired checkpoint. |
 
 **Steps**
-1. Push the repo to GitHub **including** `models/chicken.onnx` (and `data/demo_flock.mp4`,
-   `data/samples/`). The `.gitignore` already drops the large folders.
+1. Push the repo to GitHub **including** `models/chicken.onnx`,
+   `models/chicken_activity_e1.onnx`, their paired checkpoints and metadata,
+   `data/demo_flock.mp4`, and `data/samples/`. The `.gitignore` excludes runtime
+   records and source training datasets.
 2. On <https://share.streamlit.io> → *New app* → pick the repo, branch, and `app.py`.
    **Select Python 3.12** in *Advanced settings* for consistency with local development.
    `.python-version` records that local preference, but does not change an existing
@@ -195,17 +244,16 @@ The deployment smoke workflow installs binary wheels on Linux for Python 3.12 an
 Streamlit login page. It deliberately excludes the large training dataset.
 
 **Backend selection** — `poultryguard/detector.py::build_detector()` reads
-`POULTRYGUARD_BACKEND` (`auto` | `onnx` | `torch`). `auto` (default) uses ONNX when
-`chicken.onnx` is present and ultralytics is absent (i.e. on the cloud), and the
-full torch model locally. ONNX and torch give **identical counts** (verified).
+`POULTRYGUARD_BACKEND` (`auto` | `onnx` | `torch`) for the default chicken
+detector. The live monitor then selects `chicken.onnx` for the demo source and
+`chicken_activity_e1.onnx` for all other sources. Both use local ONNX Runtime;
+the Roboflow activity model does not require a cloud API call. Set `torch`
+explicitly to use the paired default chicken checkpoint.
 
-**Keeping the deployed model current** — `.github/workflows/export-onnx.yml` runs
-on every push that changes `models/chicken.pt` (and can be triggered manually from
-the Actions tab). It re-runs `python tools/export_onnx.py` and commits the refreshed
-`models/chicken.onnx` back to the repo, which triggers a fresh Streamlit Cloud deploy.
-So the flow after retraining is simply: **commit the new `chicken.pt` → CI exports and
-commits `chicken.onnx` → cloud redeploys**. (Commit `chicken.pt` for the trigger to
-fire; the workflow needs no secrets — it uses the built-in `GITHUB_TOKEN`.)
+**Exporting the activity model** — `.github/workflows/export-onnx.yml` runs
+when `models/chicken_activity_e1.pt` changes. It exports
+`models/chicken_activity_e1.onnx`, refreshes its metadata checksums and commits
+both artifacts so the cloud runtime workflow can validate the deployed model.
 
 **Cloud limitations to know**
 - **Cameras:** the cloud server can't reach a local webcam or a farm RTSP stream —
